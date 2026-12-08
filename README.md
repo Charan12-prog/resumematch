@@ -49,7 +49,7 @@ Raw data (public, from Kaggle; free account needed):
 Put both files in one folder, for example `data/`. They are too large for GitHub, so they are not in
 this repository.
 
-Processed files (cleaned data, embeddings, repost groups, our hand labels): *Google Drive link to add*.
+Processed files (cleaned data, embeddings, repost groups, our hand labels): [Google Drive folder](https://drive.google.com/drive/folders/1nE3M-RLclyyP2teA6HYxcCLdD0CNwe6q?usp=sharing) (view only).
 
 ## How to run
 
