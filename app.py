@@ -205,6 +205,9 @@ m1, m2, m3 = st.columns(3)
 m1.metric('Unique jobs searched', f'{len(J):,}')
 m2.metric('Postings checked', f"{int(J['repost_count'].fillna(1).sum()):,}")
 m3.metric('Reposts merged', f"{int(J['repost_count'].fillna(1).sum()) - len(J):,}")
+st.caption('📅 **Data:** 123,782 LinkedIn job postings from 2023–2024 (public Kaggle dataset, used for this course project). '
+           'These are past postings, so most are already closed: the original LinkedIn links will show "posted 2 years ago". '
+           'The same search would work on a live job feed.')
 
 text = extract_text(uploaded)
 if not text and example != '(none)':
@@ -296,7 +299,7 @@ with tab_jobs:
             with st.expander('📄 Job description'):
                 st.write(str(j['description']) + ('…' if len(str(j['description'])) >= 3000 else ''))
             if isinstance(j['job_posting_url'], str) and j['job_posting_url'].startswith('http'):
-                st.link_button('↗ View original posting', j['job_posting_url'])
+                st.link_button('↗ Original posting (2023–24, may be closed)', j['job_posting_url'])
 
 with tab_gap:
     if not my_skills:
