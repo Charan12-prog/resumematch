@@ -69,6 +69,7 @@ def load_engine():
     from sentence_transformers import SentenceTransformer
     model = SentenceTransformer('BAAI/bge-small-en-v1.5', device='cpu')
     model.max_seq_length = 512
+    model.encode(['warm up'])                       # first encode is slow; do it during loading
     skill_sets = [frozenset(s) for s in jobs['skills']]
     for c in ['no_sponsorship', 'offers_sponsorship', 'needs_clearance', 'us_citizen_only']:
         jobs[c] = jobs[c].fillna(False).astype(bool)
@@ -102,19 +103,25 @@ def _top(scores, mask, n):
     return top[np.isfinite(s[top])]
 
 
+@st.cache_data(max_entries=64, show_spinner=False)
+def query_scores(text):
+    """BM25 and dense scores for every job; cached, so changing filters or method doesn't re-search."""
+    E = load_engine()
+    b = bm25_scores(E, text)
+    return np.where(b > 0, b, -np.inf).astype(np.float32), dense_scores(E, text).astype(np.float32)
+
+
 def rank(E, text, mask, method, n=DEPTH):
     """Returns job indices (best first) and a score for each, searching only jobs where mask is True."""
+    b, d = query_scores(text)
     if method == 'BM25 (keywords)':
-        b = bm25_scores(E, text)
-        top = _top(np.where(b > 0, b, -np.inf), mask, n)
+        top = _top(b, mask, n)
         return top, b[top]
     if method == 'Dense (meaning)':
-        d = dense_scores(E, text)
         top = _top(d, mask, n)
         return top, d[top]
-    b, d = bm25_scores(E, text), dense_scores(E, text)
     fused = {}
-    for ids in (_top(np.where(b > 0, b, -np.inf), mask, n), _top(d, mask, n)):
+    for ids in (_top(b, mask, n), _top(d, mask, n)):
         for r, i in enumerate(ids):
             fused[i] = fused.get(i, 0) + 1 / (RRF_C + r + 1)
     top = np.array(sorted(fused, key=fused.get, reverse=True)[:n], dtype=int)
@@ -200,7 +207,9 @@ if not text and example != '(none)':
     text = E['samples'][example]
 query = (text + '\n' + extra).strip()
 
-if not run:
+if run:
+    st.session_state['searched'] = True
+if not st.session_state.get('searched'):
     st.info('Upload a resume (or pick an example) in the sidebar, choose your filters, then **Find matching jobs**.', icon='💡')
     st.markdown('**What you get for every job:** a match % with the skills you have and are missing, '
                 'flags for *no visa sponsorship*, *security clearance / US citizens only* and *years of experience* '
