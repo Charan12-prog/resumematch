@@ -20,7 +20,7 @@ import scipy.sparse as sp
 import streamlit as st
 from sklearn.feature_extraction.text import CountVectorizer
 
-from resumematch_core import NOT_LEARNABLE, QUERY_PREFIX, explain_match, extract_skills, tokenize
+from resumematch_core import NOT_LEARNABLE, QUERY_PREFIX, explain_match, refine_skills, resume_skills, tokenize
 
 APP_DIR = Path(__file__).parent / 'app_data'
 DATA_URL = os.environ.get('RESUMEMATCH_DATA_URL',
@@ -70,6 +70,7 @@ def load_engine():
     model = SentenceTransformer('BAAI/bge-small-en-v1.5', device='cpu')
     model.max_seq_length = 512
     model.encode(['warm up'])                       # first encode is slow; do it during loading
+    jobs['skills'] = [refine_skills(sk, d) for sk, d in zip(jobs['skills'], jobs['description'].fillna(''))]
     skill_sets = [frozenset(s) for s in jobs['skills']]
     for c in ['no_sponsorship', 'offers_sponsorship', 'needs_clearance', 'us_citizen_only']:
         jobs[c] = jobs[c].fillna(False).astype(bool)
@@ -128,7 +129,7 @@ def rank(E, text, mask, method, n=DEPTH):
     score = np.array([fused[i] for i in top])
     if method == 'Hybrid (BM25 + dense)' or len(top) == 0:
         return top, score
-    rs = set(extract_skills(text))                  # ResumeMatch: + w x matched skills / (job skills + 2)
+    rs = set(resume_skills(text))                  # ResumeMatch: + w x matched skills / (job skills + 2)
     best = score.max()
     new = np.array([score[k] / best + W_SKILL * len(E['skill_sets'][i] & rs) / (len(E['skill_sets'][i]) + 2)
                     for k, i in enumerate(top)])
@@ -136,9 +137,9 @@ def rank(E, text, mask, method, n=DEPTH):
     return top[order], new[order]
 
 
-def skill_gap(E, ids, resume_skills, good=50, top=6):
+def skill_gap(E, ids, have_skills, good=50, top=6):
     J, sets = E['jobs'], [E['skill_sets'][i] for i in ids]
-    have = set(resume_skills)
+    have = set(have_skills)
 
     def n_good(h):
         return sum(1 for js in sets if js and 100 * len(js & h) / len(js) >= good)
@@ -234,7 +235,7 @@ with st.spinner('Searching 100K jobs…'):
     if f_repost:
         elig &= ~(J['repost_count'].fillna(1).values >= 3)
     ids, scores = rank(E, query, loc_mask & elig, method)
-    resume_skills = extract_skills(query)
+    my_skills = resume_skills(query)
 
 if location.strip() and not loc_mask.any():
     st.warning('No jobs found with that location. Try a city name like "Boston" or a state like "MA".')
@@ -246,7 +247,7 @@ if any([f_visa, f_clear, use_years, f_repost]):
     st.success(f'Your filters removed **{hidden} of the top {len(plain)}** jobs you would otherwise have had to read.', icon='🛂')
 
 st.markdown('**Skills found in your resume:** ' +
-            (''.join(f'<span class="chip">{s}</span>' for s in resume_skills) or 'none detected'),
+            (''.join(f'<span class="chip">{s}</span>' for s in my_skills) or 'none detected'),
             unsafe_allow_html=True)
 
 tab_jobs, tab_gap = st.tabs([f'🎯 Top {count} jobs', '📈 Skill-gap advisor'])
@@ -257,7 +258,7 @@ with tab_jobs:
         st.info('No jobs left after your filters. Try turning one off.')
     for r, i in enumerate(ids[:count], start=1):
         j = J.iloc[i]
-        pct, matched, missing = explain_match(resume_skills, j['skills'])
+        pct, matched, missing = explain_match(my_skills, j['skills'])
         n_sk = len(j['skills'])
         with st.container(border=True):
             st.markdown(f"#### {r}. {j['title']}")
@@ -295,10 +296,10 @@ with tab_jobs:
                 st.link_button('↗ View original posting', j['job_posting_url'])
 
 with tab_gap:
-    if not resume_skills:
+    if not my_skills:
         st.info('No skills found in your input, so the skill-gap advisor has nothing to compare.')
     else:
-        base, n_jobs, gap = skill_gap(E, ids[:200], resume_skills)
+        base, n_jobs, gap = skill_gap(E, ids[:200], my_skills)
         st.markdown(f'You are a **50%+ skill match for {base} of your top {n_jobs} jobs.** '
                     'Learning one of these skills would raise that number the most:')
         if len(gap):
