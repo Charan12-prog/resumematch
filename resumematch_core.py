@@ -308,35 +308,60 @@ YEARS = re.compile(
 _SENT = re.compile(r'(?<![A-Z]\.[A-Z]\.)(?<=[.!?;])\s+|\s*•\s*')
 
 
-def _snippet(pattern, sentences):
+def _snippet(pattern, sentences, reject=None):
+    """Short text around the first match that is not rejected (rejected = negated or not a real requirement)."""
     for s in sentences:
-        m = pattern.search(s)
-        if m:
+        for m in pattern.finditer(s):
+            if reject and reject(s, m):
+                continue
             start, end = max(0, m.start() - 70), min(len(s), m.end() + 70)
             return ('…' if start > 0 else '') + s[start:end].strip() + ('…' if end < len(s) else '')
     return None
 
 
+# form fields like "Visa Sponsorship Available: Yes" (the "No" before it belongs to the previous field)
+_SPONSOR_FIELD_YES = re.compile(r'\s*available\s*:?\s*yes\b', re.I)
+YES_SPONSOR = re.compile(YES_SPONSOR.pattern + r'|\bsponsorship\s+available\s*:?\s*yes\b', re.I)
+# "Clearance Required: None", "Security Clearance Required: N/A", "Minimum Clearance Required to Start: None"
+_CLEAR_NONE_AFTER = re.compile(r'\s*(?:(?:is\s+)?required)?(?:\s+to\s+start)?\s*:?\s*(?:none|n/a|not\s+(?:required|applicable))', re.I)
+_NEG_BEFORE = re.compile(r'(?:\bno\s+$|\b(?:not|do\s+not|does\s+not|don\'t|without|never)\s+(?:\w+\s+){0,3}$)', re.I)
+_NOT_SECURITY = re.compile(r'fingerprint|medical|tb\b|health|credit|clearance\s+card', re.I)
+
+
+def _reject_sponsor_no(s, m):
+    return bool(_SPONSOR_FIELD_YES.match(s, m.end()))
+
+
+def _reject_clearance(s, m):
+    after = s[m.end():m.end() + 45]
+    before = s[max(0, m.start() - 40):m.start()]
+    return bool(_CLEAR_NONE_AFTER.match(after) or _NEG_BEFORE.search(before)
+                or _NOT_SECURITY.search(s[max(0, m.start() - 20):m.end() + 6]))
+
+
 def detect_eligibility(text):
     sents = [s for s in _SENT.split(text) if s]
     out = {}
-    no_s, yes_s = _snippet(NO_SPONSOR, sents), _snippet(YES_SPONSOR, sents)
+    no_s = _snippet(NO_SPONSOR, sents, _reject_sponsor_no)
+    yes_s = _snippet(YES_SPONSOR, sents)
     out['no_sponsorship'] = no_s is not None
     out['offers_sponsorship'] = yes_s is not None and no_s is None
     out['sponsorship_evidence'] = no_s or yes_s
-    clr, cit = _snippet(CLEARANCE, sents), _snippet(CITIZEN, sents)
+    clr = _snippet(CLEARANCE, sents, _reject_clearance)
+    cit = _snippet(CITIZEN, sents, lambda s, m: bool(_NEG_BEFORE.search(s[max(0, m.start() - 40):m.start()])))
     out['needs_clearance'] = clr is not None
     out['us_citizen_only'] = cit is not None
     out['clearance_evidence'] = clr or cit
-    years, ev = [], None
+    best, ev = None, None
     for s in sents:
+        if re.search(r'not\s+required|in\s+lieu\s+of', s, re.I):
+            continue                                   # "1+ year preferred but not required", education substitutes
         for m in YEARS.finditer(s):
             n = m.group(1).lower()
             n = WORDNUM.get(n, None) or int(n)
-            if 0 < n <= 20:
-                years.append(n)
-                ev = ev or _snippet(YEARS, [s])
-    out['min_years'] = max(years) if years else None
+            if 0 < n <= 20 and (best is None or n > best):
+                best, ev = n, _snippet(YEARS, [s])     # evidence = the sentence that gave the number
+    out['min_years'] = best
     out['years_evidence'] = ev
     return out
 
