@@ -215,6 +215,33 @@ def extract_skills(text):
     return sorted(found)
 
 
+# "emr" is also Amazon EMR (big data): only count the medical-records meaning in healthcare text
+_HEALTH = re.compile(r'\b(?:patients?|clinical|clinics?|hospitals?|medical|health\s?care|nurs\w*|physicians?|ehr|epic|charting)\b', re.I)
+# knowing the left skill means you can do the right one (used for resumes only)
+IMPLIED = {'tableau': 'data visualization', 'power bi': 'data visualization', 'looker': 'data visualization',
+           'pytorch': 'deep learning', 'tensorflow': 'deep learning', 'deep learning': 'machine learning',
+           'scikit-learn': 'machine learning', 'nlp': 'machine learning', 'computer vision': 'machine learning',
+           'mysql': 'sql', 'postgresql': 'sql', 'pandas': 'python', 'numpy': 'python', 'django': 'python',
+           'flask': 'python', 'spring boot': 'java', 'react': 'javascript', 'angular': 'javascript',
+           'vue': 'javascript', 'node.js': 'javascript', 'typescript': 'javascript',
+           'registered nurse': 'nursing', 'quickbooks': 'bookkeeping'}
+
+
+def refine_skills(skills, text, resume=False):
+    """Fixes ambiguous matches; for a resume also adds skills implied by the ones found."""
+    s = set(skills)
+    if 'emr' in s and not _HEALTH.search(text):
+        s.discard('emr')
+    if resume:
+        for _ in range(2):
+            s |= {IMPLIED[k] for k in list(s) if k in IMPLIED}
+    return sorted(s)
+
+
+def resume_skills(text):
+    return refine_skills(extract_skills(text), text, resume=True)
+
+
 def explain_match(resume_skills, job_skills):
     r, j = set(resume_skills), set(job_skills)
     matched, missing = sorted(j & r), sorted(j - r)
@@ -229,7 +256,7 @@ class SkillRerank:
 
     def search(self, query, k=10):
         top, full = self.base.search(query, max(self.candidates, k * 5) // 5)
-        rs = set(extract_skills(query))
+        rs = set(resume_skills(query))
         best = full[top].max() or 1
         new = {}
         for i in top:
@@ -477,7 +504,7 @@ def search(model_, resume_text, k=10, need_sponsorship=False, no_clearance=False
     if my_years is not None:
         res = res[res['min_years'].isna() | (res['min_years'] <= my_years)]
     hidden = n_before - len(res)
-    rs = extract_skills(resume_text)
+    rs = resume_skills(resume_text)
     rows = []
     for _, j in _unique(res).head(k).iterrows():
         pct, matched, missing = explain_match(rs, j['skills'])
@@ -500,12 +527,12 @@ def search(model_, resume_text, k=10, need_sponsorship=False, no_clearance=False
 
 
 def show_explained(model_, resume_text, k=10):
-    print("Skills found in resume:", ', '.join(extract_skills(resume_text)), "\n")
+    print("Skills found in resume:", ', '.join(resume_skills(resume_text)), "\n")
     return search(model_, resume_text, k)
 
 
 def skill_gap(model_, resume_text, n_jobs=200, top=5, good_match=50, min_salary_jobs=5):
-    rs = set(extract_skills(resume_text))
+    rs = set(resume_skills(resume_text))
     ids, _ = model_.search(resume_text, n_jobs // 5)
     cand = jobs.iloc[ids].drop_duplicates('repost_group' if 'repost_group' in jobs else 'dup_key')
     skill_sets = [set(s) for s in cand['skills']]
@@ -545,6 +572,7 @@ def load(data_dir, device=None):
     if 'skills' not in jobs:
         jobs['skills'] = jobs['search_text'].apply(extract_skills)
         resumes['skills'] = resumes['text'].apply(extract_skills)
+    jobs['skills'] = [refine_skills(sk, d) for sk, d in zip(jobs['skills'], jobs['description'].fillna(''))]
     if 'no_sponsorship' not in jobs:
         flags = pd.DataFrame(jobs['description'].apply(detect_eligibility).tolist())
         for c in flags.columns:
