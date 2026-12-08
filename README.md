@@ -3,6 +3,7 @@
 CS547/DS547 Information Retrieval, WPI, Fall 2026
 Team: Charan Sabavath, Gayathri Reddy, Rudwick Reddy Baddam
 Website: https://charan12-prog.github.io/resumematch/
+Live app: https://resumematch-wpi.streamlit.app
 
 Upload a resume and get the jobs you fit **and** are eligible for. ResumeMatch searches about 124K LinkedIn
 postings with your whole resume, explains every match (matched and missing skills), flags jobs that won't
@@ -16,7 +17,10 @@ sponsor a visa, need a security clearance or US citizenship, or ask for more exp
 | `resumematch_core.py` | All search code: BM25, dense search (bge-small + FAISS), hybrid RRF, skill re-ranking, skill extraction, eligibility detection, skill-gap advisor, repost detection, and `load()` |
 | `notebooks/01_data_cleaning.ipynb` | Cleans the raw Kaggle CSVs into `jobs_clean.parquet` and `resumes_clean.parquet` |
 | `notebooks/03_resumematch.ipynb` | Loads everything and runs searches, repost detection and labeling |
-| `app.py` | Streamlit web app *(in progress)* |
+| `app.py` | Streamlit web app (research dataset + optional live jobs from the Adzuna API) |
+| `export_app_data.py` | Colab cell that exports the small data files the app downloads |
+| `eval_search_part1.py` | Search evaluation, part 1: runs 5 methods on test resumes and saves a shuffled pool to label |
+| `eval_search_part3.py` | Search evaluation, part 3: hand labels (0/1/2) → P@5 and nDCG@5 tables |
 | `requirements.txt` | Python dependencies |
 | `docs/index.html` | The project website (GitHub Pages) |
 
@@ -80,21 +84,35 @@ folder to `sys.path`, then run the same code.
 - **Dense search:** `BAAI/bge-small-en-v1.5` embeddings in a FAISS inner-product index. The resume is
   split into ~200-word pieces; each job keeps its best score over the pieces (max-sim).
 - **Hybrid:** Reciprocal Rank Fusion (c = 60) of the BM25 and dense top 100.
-- **Skill re-ranking (our method):** hybrid score scaled to 0–1 + 0.3 × matched skills / (job skills + 2),
-  using a dictionary of 262 skills with aliases.
+- **Skill re-ranking (our method):** hybrid score scaled to 0–1 + w × matched skills / (job skills + 2),
+  using a dictionary of 262 skills with aliases. We tested w = 0, 0.1, 0.3, 0.5; w = 0 (plain hybrid)
+  scored best, so the app ranks with Hybrid by default and uses skills for explanations and the skill gap.
 - **Eligibility detection:** regular-expression rules with negation handling for visa sponsorship,
   security clearance / US citizenship, and years of experience; each flag stores a snippet as evidence.
 - **Repost detection:** MinHash (128 hashes, 5-word shingles) + LSH (32 bands × 4 rows); postings are
   grouped when they have the same company, the same title and ≥ 70% similar descriptions.
 
-## Results so far
+## Results
 
-- 123,782 postings → 99,936 unique jobs; 26.1% of postings are copies of another posting.
-- Repost precision: 98% (49 of 50 hand-checked pairs).
-- For an IT resume, the "needs sponsorship" and "no clearance" filters removed 59 of the top 60 jobs.
-- Search quality (nDCG@10, P@10 vs a keyword baseline) and detector accuracy: in progress.
+| What we measured | Result |
+|---|---|
+| Repost detection | 123,782 postings → 99,936 unique jobs (26.1% are copies); precision 98% (49/50 hand-checked pairs) |
+| Eligibility flags, v1 | 78% precision (31/40 hand-checked) |
+| Eligibility flags, v2 (after fixing negation and "Clearance: None" rules, fresh sample) | 88% precision (35/40): sponsorship 100%, clearance 73%, years 90% |
+| Search quality, 9 test resumes, nDCG@5 | keyword on titles 0.515 · BM25 0.453 · dense 0.599 · **hybrid 0.613** · hybrid + skills 0.593 |
+| Search quality, good-fit P@5 | keyword on titles 0.244 · BM25 0.222 · dense 0.311 · **hybrid 0.356** · hybrid + skills 0.311 |
+
+Hybrid search is 19% better than a keyword title search on nDCG@5. Labels and per-resume scores are in
+the processed-data folder.
+
+## Live jobs (optional)
+
+The app can also rank today's postings from the Adzuna API. Add `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` to
+Streamlit Secrets (never commit keys). Adzuna returns only short description snippets, so live mode is a
+demo feature and is not part of the evaluation.
 
 ## Limitations
 
 Eligibility flags are automated text detection, not legal advice: "not flagged" does not mean
-eligible. The job data is a 2023–2024 snapshot, so postings are not live.
+eligible. The research data is a 2023–2024 snapshot, so those postings may be closed. Search results were judged
+by our team on 9 resumes, which is a small sample.
