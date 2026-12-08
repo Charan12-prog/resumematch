@@ -197,9 +197,10 @@ def adzuna_keys():
         return os.environ.get('ADZUNA_APP_ID'), os.environ.get('ADZUNA_APP_KEY')
 
 
-@st.cache_data(ttl=1800, show_spinner=False)
-def fetch_live(what, where, days, pages=2):
-    """Up to 100 US postings from the last `days` days, newest first (cached 30 minutes per search)."""
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def fetch_live(what, where, days, pages=1):
+    """Up to 50 US postings from the last `days` days, newest first. One API call per new search;
+    the same search is reused for 6 hours (the free Adzuna test plan has only a few calls)."""
     fake = os.environ.get('RESUMEMATCH_FAKE_LIVE')        # test file instead of the API
     if fake:
         return json.loads(Path(fake).read_text())
