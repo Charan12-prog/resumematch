@@ -49,11 +49,14 @@ st.markdown('<div class="hero"><h1>💼 ResumeMatch</h1><p>Find jobs you fit <b>
 
 # ---------------------------------------------------------------- data + model (loaded once per server)
 def _ensure_files():
+    """Downloads the data files once per server start, so a new release is always picked up after a reboot."""
     APP_DIR.mkdir(exist_ok=True)
+    if (APP_DIR / '.local').exists():           # developer copy on disk: use it as it is
+        return
     for f in FILES:
-        p = APP_DIR / f
-        if not p.exists():
-            urllib.request.urlretrieve(f'{DATA_URL}/{f}', p)
+        tmp = APP_DIR / (f + '.part')
+        urllib.request.urlretrieve(f'{DATA_URL}/{f}', tmp)
+        tmp.replace(APP_DIR / f)
 
 
 @st.cache_resource(show_spinner='Loading 100K jobs and the search model (first visit only, about 1 minute)…')
