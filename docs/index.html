@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ResumeMatch</title>
+<meta name="description" content="ResumeMatch: a smarter job search for students. CS547/DS547 Information Retrieval, WPI, Fall 2026.">
+<style>
+:root{
+  --bg:#ffffff; --bg-soft:#f4f6f9; --card:#ffffff; --ink:#152033; --ink-2:#4a5568; --ink-3:#718096;
+  --line:#e2e8f0; --brand:#1f4e8c; --brand-2:#2f6fbd; --brand-soft:#e8f0fb;
+  --ok:#1e7a4d; --ok-soft:#e5f4ec; --warn:#9a5b00; --warn-soft:#fff4e0; --bad:#b42318; --bad-soft:#fdecea;
+  --hero-1:#13294b; --hero-2:#24507f;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1520; --bg-soft:#151d2b; --card:#182233; --ink:#e7edf5; --ink-2:#b4c0d0; --ink-3:#8a98ab;
+    --line:#263247; --brand:#7fb0f0; --brand-2:#9cc3f5; --brand-soft:#1b2c45;
+    --ok:#6fd3a0; --ok-soft:#163327; --warn:#f2b866; --warn-soft:#3a2b13; --bad:#f4877c; --bad-soft:#3d1c1a;
+    --hero-1:#0d1d36; --hero-2:#1b3a60;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1520; --bg-soft:#151d2b; --card:#182233; --ink:#e7edf5; --ink-2:#b4c0d0; --ink-3:#8a98ab;
+  --line:#263247; --brand:#7fb0f0; --brand-2:#9cc3f5; --brand-soft:#1b2c45;
+  --ok:#6fd3a0; --ok-soft:#163327; --warn:#f2b866; --warn-soft:#3a2b13; --bad:#f4877c; --bad-soft:#3d1c1a;
+  --hero-1:#0d1d36; --hero-2:#1b3a60;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--brand-2)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 16px}
+nav{position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:20px;height:56px;overflow-x:auto;white-space:nowrap}
+nav .logo{font-weight:700;color:var(--ink);text-decoration:none;margin-right:auto}
+nav a.l{color:var(--ink-2);text-decoration:none;font-size:.92rem}
+nav a.l:hover{color:var(--brand-2)}
+header.hero{background:linear-gradient(120deg,var(--hero-1),var(--hero-2));color:#fff;padding:64px 0 56px}
+.hero h1{font-size:clamp(2rem,5vw,3rem);margin:0 0 8px;line-height:1.15}
+.hero .sub{font-size:1.15rem;color:#d6e4f7;max-width:680px;margin:0 0 18px}
+.hero .meta{color:#b9cce6;font-size:.95rem}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.btn{display:inline-block;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600;font-size:.95rem}
+.btn.p{background:#fff;color:#13294b}
+.btn.s{border:1px solid #8fb1dd;color:#fff}
+section{padding:56px 0;border-bottom:1px solid var(--line)}
+section:nth-of-type(even){background:var(--bg-soft)}
+h2{font-size:1.7rem;margin:0 0 6px}
+.lead{color:var(--ink-2);margin:0 0 28px;max-width:760px}
+h3{font-size:1.1rem;margin:0 0 6px}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.card p{margin:0;color:var(--ink-2)}
+.num{font-size:2rem;font-weight:700;color:var(--brand);line-height:1.1}
+.numlbl{color:var(--ink-2);font-size:.92rem;margin-top:4px}
+.tag{display:inline-block;font-size:.75rem;font-weight:600;padding:2px 8px;border-radius:999px;margin-bottom:10px}
+.tag.done{background:var(--ok-soft);color:var(--ok)}
+.tag.wip{background:var(--warn-soft);color:var(--warn)}
+.feat .ico{font-size:1.5rem;margin-bottom:6px}
+table{width:100%;border-collapse:collapse;font-size:.95rem}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--ink-3);font-weight:600;font-size:.82rem;text-transform:uppercase;letter-spacing:.03em}
+td.us{color:var(--ink);font-weight:600}
+td.them{color:var(--ink-2)}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.steps{counter-reset:s;display:grid;gap:12px}
+.step{display:grid;grid-template-columns:40px 1fr;gap:14px;align-items:start}
+.step::before{counter-increment:s;content:counter(s);width:32px;height:32px;border-radius:50%;background:var(--brand-soft);color:var(--brand);font-weight:700;display:grid;place-items:center}
+.step p{margin:0;color:var(--ink-2)}
+.diagram{width:100%;height:auto;display:block;margin:8px 0 28px}
+.diagram .bx{fill:var(--card);stroke:var(--line)}
+.diagram .bx.hl{fill:var(--brand-soft);stroke:var(--brand-2)}
+.diagram text{fill:var(--ink);font:600 13px system-ui,sans-serif}
+.diagram text.s{fill:var(--ink-3);font-weight:400;font-size:11px}
+.diagram .ar{stroke:var(--ink-3);fill:none;stroke-width:1.5}
+.ex{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88rem;background:var(--bg-soft);border:1px solid var(--line);border-radius:10px;padding:12px 14px;color:var(--ink-2);margin-top:12px}
+.ex b{color:var(--ink)}
+.pending{border:2px dashed var(--line);border-radius:14px;padding:22px;color:var(--ink-3);background:transparent}
+.pending b{color:var(--ink-2)}
+.miss{background:var(--warn-soft);border-left:4px solid var(--warn);border-radius:10px;padding:12px 16px;color:var(--ink-2);margin-top:16px}
+.team .card{text-align:center}
+.team .av{width:56px;height:56px;border-radius:50%;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;font-weight:700;margin:0 auto 10px;font-size:1.1rem}
+footer{padding:28px 0;color:var(--ink-3);font-size:.88rem}
+ul.clean{margin:0;padding-left:18px;color:var(--ink-2)}
+ul.clean li{margin:4px 0}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="logo" href="#top">💼 ResumeMatch</a>
+    <a class="l" href="#questions">Questions</a>
+    <a class="l" href="#problem">Problem</a>
+    <a class="l" href="#features">Features</a>
+    <a class="l" href="#how">How it works</a>
+    <a class="l" href="#data">Data</a>
+    <a class="l" href="#results">Results</a>
+    <a class="l" href="#demo">Demo</a>
+    <a class="l" href="#code">Code &amp; data</a>
+    <a class="l" href="#team">Team</a>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <h1>ResumeMatch</h1>
+    <p class="sub">A smarter job search for students. Upload your resume and get the jobs you actually fit <em>and</em> are eligible for, with a reason for every match.</p>
+    <div class="meta">CS547/DS547 Information Retrieval · Worcester Polytechnic Institute · Fall 2026<br>Charan Sabavath · Gayathri Reddy · Rudwick Reddy Baddam</div>
+    <div class="btns">
+      <a class="btn p" href="#demo">Try the demo</a>
+      <a class="btn s" href="https://github.com/Charan12-prog/resumematch">Code on GitHub</a>
+      <a class="btn s" href="#results">See results</a>
+    </div>
+  </div>
+</header>
+
+<section id="questions">
+  <div class="wrap">
+    <h2>Big questions and takeaways</h2>
+    <p class="lead">What we set out to answer, and what we found.</p>
+    <div class="grid g2">
+      <div class="card"><span class="tag done">Answered</span><h3>How much of a job site is duplicate postings?</h3><p><b>About 1 in 4.</b> 26.1% of 123,782 LinkedIn postings are copies of another posting. Grouping them by company, title and text similarity finds real reposts with 98% precision.</p></div>
+      <div class="card"><span class="tag done">Answered</span><h3>Can eligibility rules be read automatically from job text?</h3><p><b>Yes, and it changes the results a lot.</b> For an IT resume, the "needs sponsorship" and "no clearance" filters removed 59 of the top 60 jobs, which a student would otherwise read one by one. Each flag shows the sentence it came from.</p></div>
+      <div class="card"><span class="tag done">Answered</span><h3>Can a whole resume be used as a search query?</h3><p><b>Yes, if it is split into pieces.</b> One embedding for a whole resume gave vague, generic matches. Searching with ~200-word pieces and keeping each job's best score, then merging with BM25, gave focused results.</p></div>
+      <div class="card"><span class="tag wip">Being measured</span><h3>Does it beat a LinkedIn-style keyword search?</h3><p>We are measuring nDCG@10 and Precision@10 on 30 hand-labeled resumes. Results will be added here.</p></div>
+    </div>
+    <h3 style="margin-top:28px">Lessons learned</h3>
+    <ul class="clean">
+      <li>Simple rules need careful checking. Our first repost rule merged different jobs that share a description template; looking at the largest groups by hand exposed the problem.</li>
+      <li>Real data is messy. 98% of postings have no structured skills field, and lost line breaks glue words together, so skills and rules must work on raw text.</li>
+      <li>Dataset labels can't be trusted for evaluation. Some resumes are in the wrong category, so we label relevance by hand.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="problem">
+  <div class="wrap">
+    <h2>The problem</h2>
+    <p class="lead">On LinkedIn and Indeed, students guess keywords, scroll through hundreds of postings, and often tailor a resume for a job only to find one line deep in the description that rules them out.</p>
+    <div class="grid g4">
+      <div class="card"><h3>🔤 Guessing keywords</h3><p>Search boxes take a few words. Your resume has hundreds.</p></div>
+      <div class="card"><h3>🛂 Hidden rules</h3><p>"No sponsorship", "US citizens only" and "Secret clearance required" are buried in the text.</p></div>
+      <div class="card"><h3>📋 Reposted jobs</h3><p>The same job appears again and again, cluttering results.</p></div>
+      <div class="card"><h3>❓ No explanation</h3><p>Sites rarely say why a job fits or which skill you're missing.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2>What ResumeMatch does</h2>
+    <p class="lead">Five features in one search, built for students and international students.</p>
+    <div class="grid g3 feat">
+      <div class="card"><div class="ico">📄</div><h3>Resume-based search</h3><p>Your whole resume is the query. Keyword search and meaning-based search are combined, so jobs are found even when they use different words for your skills.</p></div>
+      <div class="card"><div class="ico">✅</div><h3>Explainable matching</h3><p>Every result shows a match %, the skills you have that the job wants, and the skills you're missing.</p></div>
+      <div class="card"><div class="ico">📈</div><h3>Skill-gap advisor</h3><p>Across your top 200 matches: which missing skill would make you a strong match for the most new jobs, and what jobs asking for it pay.</p></div>
+      <div class="card"><div class="ico">🛂</div><h3>Eligibility filters</h3><p>Detects "no visa sponsorship", security clearance / US citizenship, and required years of experience, and shows the exact sentence as proof. One click hides them.</p></div>
+      <div class="card"><div class="ico">🔁</div><h3>Repost detection</h3><p>Groups copies of the same job and shows each one once, with a "posted 3x" label.</p></div>
+      <div class="card"><div class="ico">⚡</div><h3>All in one search</h3><p>Match, explanation, eligibility and reposts together, instead of reading every posting yourself.</p></div>
+    </div>
+
+    <h3 style="margin-top:36px">Compared with LinkedIn and Indeed</h3>
+    <div class="tbl" style="margin-top:10px">
+      <table>
+        <thead><tr><th>Feature</th><th>LinkedIn / Indeed</th><th>ResumeMatch</th></tr></thead>
+        <tbody>
+          <tr><td>Search</td><td class="them">Keywords you have to guess</td><td class="us">Your whole resume, hybrid search</td></tr>
+          <tr><td>Why a job fits</td><td class="them">Little or no explanation</td><td class="us">Match % with matched and missing skills</td></tr>
+          <tr><td>What to learn next</td><td class="them">Not offered</td><td class="us">Skills that unlock the most jobs</td></tr>
+          <tr><td>Visa sponsorship</td><td class="them">Read every posting yourself</td><td class="us">Detected and filterable, with proof sentence</td></tr>
+          <tr><td>Clearance / citizenship</td><td class="them">Read every posting yourself</td><td class="us">Detected and filterable, with proof sentence</td></tr>
+          <tr><td>Reposts</td><td class="them">Every copy shown</td><td class="us">Shown once, "posted 3x"</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <p class="lead">The resume goes through two search engines, the results are merged, re-ranked by skills, and then checked for eligibility and reposts.</p>
+
+    <svg class="diagram" viewBox="0 0 1000 230" role="img" aria-label="Pipeline: resume goes to BM25 and dense search, merged by RRF, re-ranked by skills, then filtered for eligibility and reposts">
+      <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor" style="color:var(--ink-3)"/></marker></defs>
+      <rect class="bx" x="10" y="85" width="130" height="60" rx="10"/><text x="75" y="112" text-anchor="middle">Your resume</text><text class="s" x="75" y="130" text-anchor="middle">PDF / DOCX / text</text>
+      <rect class="bx" x="200" y="20" width="160" height="60" rx="10"/><text x="280" y="47" text-anchor="middle">BM25</text><text class="s" x="280" y="65" text-anchor="middle">keyword match</text>
+      <rect class="bx" x="200" y="150" width="160" height="60" rx="10"/><text x="280" y="177" text-anchor="middle">Dense search</text><text class="s" x="280" y="195" text-anchor="middle">bge-small + FAISS</text>
+      <rect class="bx" x="420" y="85" width="140" height="60" rx="10"/><text x="490" y="112" text-anchor="middle">Merge (RRF)</text><text class="s" x="490" y="130" text-anchor="middle">rank fusion</text>
+      <rect class="bx hl" x="620" y="85" width="150" height="60" rx="10"/><text x="695" y="112" text-anchor="middle">Skill re-rank</text><text class="s" x="695" y="130" text-anchor="middle">+ matched skills</text>
+      <rect class="bx hl" x="830" y="20" width="160" height="60" rx="10"/><text x="910" y="47" text-anchor="middle">Eligibility flags</text><text class="s" x="910" y="65" text-anchor="middle">visa · clearance · years</text>
+      <rect class="bx hl" x="830" y="150" width="160" height="60" rx="10"/><text x="910" y="177" text-anchor="middle">Repost groups</text><text class="s" x="910" y="195" text-anchor="middle">MinHash + LSH</text>
+      <path class="ar" d="M140 115 C170 115 170 50 198 50" marker-end="url(#a)"/>
+      <path class="ar" d="M140 115 C170 115 170 180 198 180" marker-end="url(#a)"/>
+      <path class="ar" d="M360 50 C390 50 390 115 418 115" marker-end="url(#a)"/>
+      <path class="ar" d="M360 180 C390 180 390 115 418 115" marker-end="url(#a)"/>
+      <path class="ar" d="M560 115 L618 115" marker-end="url(#a)"/>
+      <path class="ar" d="M770 115 C800 115 800 50 828 50" marker-end="url(#a)"/>
+      <path class="ar" d="M770 115 C800 115 800 180 828 180" marker-end="url(#a)"/>
+    </svg>
+
+    <div class="steps">
+      <div class="step"><div><h3>Clean and index</h3><p>Remove HTML and empty postings, combine title, skills and description into one text per job, and build a BM25 index (k1 = 1.2, b = 0.75) over 98,304 words.</p></div></div>
+      <div class="step"><div><h3>Dense search</h3><p>Each job is embedded with <code>BAAI/bge-small-en-v1.5</code> (512 tokens) and stored in a FAISS index. A resume is split into ~200-word pieces; each piece searches separately, and each job keeps its best score (max-sim). This worked better than averaging the pieces, which gave vague, generic results.</p></div></div>
+      <div class="step"><div><h3>Hybrid merge</h3><p>BM25 and dense top-100 lists are merged with Reciprocal Rank Fusion (c = 60).</p></div></div>
+      <div class="step"><div><h3>Skill-aware re-ranking (our method)</h3><p>A dictionary of 262 skills with aliases finds skills in resumes and jobs. Final score = hybrid score (scaled 0–1) + w × matched skills ÷ (job skills + 2), with w = 0.3. The +2 stops a job listing just one skill from looking like a perfect match. Words that are also everyday words (Excel, React, Spark, Oracle) only count when written like a product name.</p></div></div>
+      <div class="step"><div><h3>Eligibility detection</h3><p>Regular-expression rules with negation handling find "will not sponsor", "no H-1B", "active Secret clearance", "US citizens only", "ITAR", and "3 (three)+ years of experience". Each flag keeps a short snippet around the match as evidence.</p></div></div>
+      <div class="step"><div><h3>Repost detection</h3><p>Each description becomes a set of 5-word shingles, summarised by a 128-number MinHash signature. Locality-sensitive hashing (32 bands × 4 rows) finds candidate pairs, and postings are grouped when they have the same company, the same title and ≥ 70% similar text.</p></div></div>
+    </div>
+
+    <div class="ex"><b>Example result</b> (IT resume, with "I need sponsorship" and "no clearance" turned on)<br>
+      Senior System Administrator · Comrise · Washington, DC (+2 more) · match 36% · <b>sponsors visas</b> · 5+ yrs · <b>posted 3x</b><br>
+      you have: active directory, linux, risk assessment · you are missing: bash, cisco, docker, python, tcp/ip</div>
+  </div>
+</section>
+
+<section id="data">
+  <div class="wrap">
+    <h2>Data</h2>
+    <p class="lead">Two public Kaggle datasets.</p>
+    <div class="grid g4">
+      <div class="card"><div class="num">123,782</div><div class="numlbl">LinkedIn job postings after cleaning (2023–2024)</div></div>
+      <div class="card"><div class="num">99,936</div><div class="numlbl">unique jobs after removing reposts</div></div>
+      <div class="card"><div class="num">2,484</div><div class="numlbl">resumes in 24 job categories, used as test queries</div></div>
+      <div class="card"><div class="num">262</div><div class="numlbl">skills in our dictionary, with aliases</div></div>
+    </div>
+    <h3 style="margin-top:28px">What we learned about the data</h3>
+    <ul class="clean">
+      <li>The structured <code>skills_desc</code> field is empty for 98% of postings, so skills must be found in the description text.</li>
+      <li>Salary is missing for 71% of postings and experience level for 24%; remote status is missing for 88%.</li>
+      <li>Line breaks were lost in the descriptions, so words are glued together ("descriptionA"). Our tokenizer and rules handle this.</li>
+      <li>Some resume labels are wrong (one "CHEF" resume is a nursing student), so we hand-label relevance rather than trust categories.</li>
+    </ul>
+    <p style="margin-top:14px;color:var(--ink-3);font-size:.9rem">Sources: <a href="https://www.kaggle.com/datasets/arshkon/linkedin-job-postings">LinkedIn Job Postings (arshkon, Kaggle)</a> · <a href="https://www.kaggle.com/datasets/snehaanbhawal/resume-dataset">Resume Dataset (snehaanbhawal, Kaggle)</a></p>
+  </div>
+</section>
+
+<section id="results">
+  <div class="wrap">
+    <h2>Results</h2>
+    <p class="lead">What we measured, and what is still being measured.</p>
+
+    <h3>🔁 Repost detection <span class="tag done">Done</span></h3>
+    <div class="grid g4" style="margin-top:12px">
+      <div class="card"><div class="num">26.1%</div><div class="numlbl">of postings are copies of another posting (32,354 postings, 8,508 jobs)</div></div>
+      <div class="card"><div class="num">98%</div><div class="numlbl">precision: 49 of 50 random detected pairs were real reposts (hand-checked)</div></div>
+      <div class="card"><div class="num">3,400</div><div class="numlbl">jobs posted 3 or more times</div></div>
+      <div class="card"><div class="num">590</div><div class="numlbl">copies of one "Sales Manager" ad, posted in 357 cities</div></div>
+    </div>
+    <div class="miss"><b>What went wrong and how we fixed it.</b> Our first version only needed half the title words to match, and it merged different jobs that share a description template, such as Dollar Tree "Operations Assistant Manager" and "Merchandise Assistant Manager". Requiring the same title fixed this and raised unique jobs from 93,336 to 99,936. The one remaining error: two hospital cleaning jobs with the same title but different duties.</div>
+
+    <h3 style="margin-top:36px">🛂 Eligibility filters <span class="tag wip">Accuracy test in progress</span></h3>
+    <div class="grid g2" style="margin-top:12px">
+      <div class="card"><div class="num">59 of 60</div><div class="numlbl">top jobs for an IT resume were hidden by the international-student filters (needs sponsorship, no clearance). Without them, a student would read all 60.</div></div>
+      <div class="pending"><b>Coming soon:</b> precision of each detector (sponsorship, clearance / citizenship, years) on hand-labeled job postings.</div>
+    </div>
+
+    <h3 style="margin-top:36px">🔎 Search quality <span class="tag wip">In progress</span></h3>
+    <div class="pending" style="margin-top:12px"><b>Coming soon:</b> nDCG@10 and Precision@10 on 30 hand-labeled test resumes (labels 0 / 1 / 2), comparing a LinkedIn-style keyword search on job titles, BM25, dense search, hybrid, and hybrid + skill re-ranking (w = 0, 0.1, 0.3, 0.5).</div>
+
+    <h3 style="margin-top:36px">👥 User study <span class="tag wip">In progress</span></h3>
+    <div class="pending" style="margin-top:12px"><b>Coming soon:</b> students find jobs they would apply to with keyword search and with ResumeMatch; we compare relevant and eligible jobs found, time taken, and feature ratings (1–5).</div>
+  </div>
+</section>
+
+<section id="demo">
+  <div class="wrap">
+    <h2>Demo</h2>
+    <p class="lead">Upload a resume, turn on the filters, and see ranked jobs with explanations, eligibility proof and repost warnings.</p>
+    <div class="pending"><b>Live app link and screenshots coming soon.</b> We will also demo the tool live at the final workshop on December 10.</div>
+  </div>
+</section>
+
+<section id="code">
+  <div class="wrap">
+    <h2>Code and data</h2>
+    <p class="lead">Everything needed to run ResumeMatch yourself.</p>
+    <div class="grid g2">
+      <div class="card">
+        <h3>💻 Code</h3>
+        <p>GitHub repository: <a href="https://github.com/Charan12-prog/resumematch">github.com/Charan12-prog/resumematch</a>. The README lists every dependency and the setup steps.</p>
+        <div class="ex" style="margin-top:12px">git clone https://github.com/Charan12-prog/resumematch<br>cd resumematch<br>pip install -r requirements.txt</div>
+        <p style="margin-top:12px">Requires Python 3.10+. Main libraries: pandas, pyarrow, scikit-learn, scipy, sentence-transformers, faiss-cpu, streamlit. A GPU (for example, free Google Colab T4) makes the one-time embedding step much faster; searching works on a CPU.</p>
+      </div>
+      <div class="card">
+        <h3>🗂️ Data</h3>
+        <p><b>Raw data (public, Kaggle):</b></p>
+        <ul class="clean" style="margin:6px 0 12px">
+          <li><a href="https://www.kaggle.com/datasets/arshkon/linkedin-job-postings">LinkedIn Job Postings</a>: <code>postings.csv</code> (493 MB, 123,849 rows)</li>
+          <li><a href="https://www.kaggle.com/datasets/snehaanbhawal/resume-dataset">Resume Dataset</a>: <code>Resume.csv</code> (54 MB, 2,484 resumes)</li>
+        </ul>
+        <p><b>Processed data (Google Drive):</b> cleaned jobs and resumes, embeddings, repost groups and our hand labels. <span style="color:var(--ink-3)">(Drive link to add)</span></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="team">
+  <div class="wrap">
+    <h2>Team</h2>
+    <p class="lead">All three of us shared relevance labeling, presentations and the write-up.</p>
+    <div class="grid g3 team">
+      <div class="card"><div class="av">CS</div><h3>Charan Sabavath</h3><p>Data cleaning, hybrid search (BM25, embeddings, FAISS, RRF), skill re-ranking, skill-gap advisor, eligibility filters, repost detection, app</p></div>
+      <div class="card"><div class="av">GR</div><h3>Gayathri Reddy</h3><p>Skill dictionary, test resume selection, project website</p></div>
+      <div class="card"><div class="av">RB</div><h3>Rudwick Reddy Baddam</h3><p>Streamlit app design, evaluation and labeling, user study, results charts</p></div>
+    </div>
+  </div>
+</section>
+
+
+<section>
+  <div class="wrap">
+    <h2>Links</h2>
+    <ul class="clean">
+      <li><a href="https://github.com/Charan12-prog/resumematch">Code repository</a></li>
+      <li>Proposal (PDF) · Proposal slides · Final slides <span style="color:var(--ink-3)">(add links)</span></li>
+    </ul>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">ResumeMatch · CS547/DS547 Information Retrieval · WPI · Fall 2026. Eligibility flags are automated text detection, not legal advice.</div>
+</footer>
+
+</body>
+</html>
