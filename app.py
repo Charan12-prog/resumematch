@@ -10,7 +10,11 @@ Data: the files made by export_app_data.py, in ./app_data/ or downloaded from DA
 import io
 import json
 import os
+import re
+import time
+import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
 from collections import Counter
 from pathlib import Path
 
@@ -20,7 +24,8 @@ import scipy.sparse as sp
 import streamlit as st
 from sklearn.feature_extraction.text import CountVectorizer
 
-from resumematch_core import NOT_LEARNABLE, QUERY_PREFIX, explain_match, refine_skills, resume_skills, tokenize
+from resumematch_core import (NOT_LEARNABLE, QUERY_PREFIX, detect_eligibility, explain_match, extract_skills,
+                              refine_skills, resume_skills, tokenize)
 
 APP_DIR = Path(__file__).parent / 'app_data'
 DATA_URL = os.environ.get('RESUMEMATCH_DATA_URL',
@@ -179,35 +184,178 @@ def extract_text(upload):
     return data.decode('utf-8', errors='replace')
 
 
+
+# ---------------------------------------------------------------- live jobs (Adzuna API, beta)
+ADZUNA_URL = 'https://api.adzuna.com/v1/api/jobs/us/search/{page}'
+_TAG = re.compile(r'<[^>]+>')
+
+
+def adzuna_keys():
+    try:
+        return st.secrets['ADZUNA_APP_ID'], st.secrets['ADZUNA_APP_KEY']
+    except Exception:
+        return os.environ.get('ADZUNA_APP_ID'), os.environ.get('ADZUNA_APP_KEY')
+
+
+@st.cache_data(ttl=1800, show_spinner=False)
+def fetch_live(what, where, days, pages=2):
+    """Up to 100 US postings from the last `days` days, newest first (cached 30 minutes per search)."""
+    fake = os.environ.get('RESUMEMATCH_FAKE_LIVE')        # test file instead of the API
+    if fake:
+        return json.loads(Path(fake).read_text())
+    app_id, app_key = adzuna_keys()
+    out = []
+    for page in range(1, pages + 1):
+        params = {'app_id': app_id, 'app_key': app_key, 'results_per_page': 50, 'what': what,
+                  'max_days_old': days, 'sort_by': 'date', 'content-type': 'application/json'}
+        if where:
+            params['where'] = where
+        req = urllib.request.Request(ADZUNA_URL.format(page=page) + '?' + urllib.parse.urlencode(params),
+                                     headers={'Accept': 'application/json', 'User-Agent': 'ResumeMatch-CS547'})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            res = json.load(r).get('results', [])
+        out += res
+        if len(res) < 50:
+            break
+    return out
+
+
+def _ago(iso):
+    try:
+        h = (datetime.now(timezone.utc) - datetime.fromisoformat(iso.replace('Z', '+00:00'))).total_seconds() / 3600
+    except Exception:
+        return ''
+    return f'{max(1, int(h))} hours ago' if h < 48 else f'{int(h // 24)} days ago'
+
+
+def rank_live(E, query, my_skills, raw):
+    """Same engine on live postings: dense max-sim over resume pieces + w x skill share, reposts merged."""
+    rows, seen = [], {}
+    for r in raw:
+        desc = _TAG.sub(' ', r.get('description') or '').strip()
+        title = _TAG.sub('', r.get('title') or '').strip()
+        comp = (r.get('company') or {}).get('display_name', '')
+        key = (comp.lower(), ' '.join(re.findall(r'[a-z0-9]+', title.lower())))
+        if key in seen:                                  # same company + same title = repost
+            rows[seen[key]]['copies'] += 1
+            continue
+        seen[key] = len(rows)
+        text = title + '. ' + desc
+        rows.append(dict(title=title, company=comp, location=(r.get('location') or {}).get('display_name', ''),
+                         created=r.get('created', ''), url=r.get('redirect_url', ''), text=text, desc=desc,
+                         salary=r.get('salary_min'), salary_pred=str(r.get('salary_is_predicted')) == '1', copies=1,
+                         skills=refine_skills(extract_skills(text), text), **detect_eligibility(desc)))
+    if not rows:
+        return pd.DataFrame()
+    df = pd.DataFrame(rows)
+    emb = E['model'].encode(df['text'].tolist(), normalize_embeddings=True).astype(np.float32)
+    w = query.split()
+    pieces = [' '.join(w[i:i + 200]) for i in range(0, max(len(w), 1), 200)][:8]
+    q = E['model'].encode([QUERY_PREFIX + p for p in pieces], normalize_embeddings=True).astype(np.float32)
+    dense = (emb @ q.T).max(axis=1)
+    rs = set(my_skills)
+    share = np.array([len(set(s) & rs) / (len(s) + 2) for s in df['skills']])
+    df['score'] = dense / (dense.max() or 1) + W_SKILL * share
+    return df.sort_values('score', ascending=False).reset_index(drop=True)
+
+
+def show_live(E, query, my_skills, what, where, days, count, f_visa, f_clear, use_years, my_years):
+    if not all(adzuna_keys()) and not os.environ.get('RESUMEMATCH_FAKE_LIVE'):
+        st.warning('Live jobs need a free Adzuna API key. Add ADZUNA_APP_ID and ADZUNA_APP_KEY in the app settings (Secrets).')
+        return
+    if not what.strip():
+        st.error('For live jobs, type a job title in "Add skills or a job title" (for example: data analyst).')
+        return
+    try:
+        with st.spinner(f'Getting jobs posted in the last {days} day(s) and matching them to your resume…'):
+            raw = fetch_live(what.strip(), where.strip(), days)
+            df = rank_live(E, query, my_skills, raw)
+    except Exception as e:
+        st.error(f'Could not reach the live job source right now ({type(e).__name__}). Try again, or switch back to the research dataset.')
+        return
+    st.caption('🟢 **Live (beta):** US postings from the last few days via the Adzuna job search API. '
+               'Adzuna only shares a short part of each description, so skills and eligibility flags are checked '
+               'on that short text and can miss things. Open the posting to read the full requirements. '
+               'Not part of our measured accuracy results. Jobs by [Adzuna](https://www.adzuna.com).')
+    if df.empty:
+        st.info('No live postings found for that title and location. Try a broader title or another location.')
+        return
+    keep = np.ones(len(df), bool)
+    if f_visa:
+        keep &= ~df['no_sponsorship'].values
+    if f_clear:
+        keep &= ~(df['needs_clearance'].values | df['us_citizen_only'].values)
+    if use_years:
+        y = pd.to_numeric(df['min_years'], errors='coerce').values
+        keep &= np.isnan(y) | (y <= my_years)
+    st.success(f'Found **{len(raw)}** fresh postings ({len(raw) - len(df)} reposts merged); '
+               f'your filters removed **{int((~keep).sum())}**.', icon='🟢')
+    for r, (_, j) in enumerate(df[keep].head(count).iterrows(), start=1):
+        pct, matched, missing = explain_match(my_skills, j['skills'])
+        with st.container(border=True):
+            st.markdown(f"#### {r}. {j['title']}")
+            st.caption(f"{j['company']} · {j['location']} · 🕒 posted {_ago(j['created'])}")
+            b = []
+            if j['no_sponsorship']: b.append(('b-bad', '🚫 No visa sponsorship'))
+            if j['offers_sponsorship']: b.append(('b-ok', '✅ Sponsors visas'))
+            if j['needs_clearance']: b.append(('b-bad', '🔒 Security clearance'))
+            if j['us_citizen_only']: b.append(('b-bad', '🇺🇸 US citizens only'))
+            if j['min_years'] == j['min_years'] and j['min_years'] is not None:
+                b.append(('b-warn', f"🕒 {int(j['min_years'])}+ years"))
+            if j['copies'] > 1: b.append(('b-info', f"🔁 Posted {j['copies']}x"))
+            if j['salary'] and j['salary'] == j['salary']:
+                b.append(('b-info', f"💲 ${j['salary'] / 1000:,.0f}K+{' (estimated)' if j['salary_pred'] else ''}"))
+            if b:
+                st.markdown(''.join(f'<span class="badge {c}">{t}</span>' for c, t in b), unsafe_allow_html=True)
+            if j['skills']:
+                st.progress(pct / 100, text=f'Skill match: {pct}% ({len(matched)} of {len(j["skills"])} skills in the short description)')
+            c1, c2 = st.columns(2)
+            c1.markdown('**✅ You have:** ' + (', '.join(matched) or '—'))
+            c2.markdown('**➕ You are missing:** ' + (', '.join(missing[:8]) or '—'))
+            with st.expander('📄 Short description (from Adzuna)'):
+                st.write(j['desc'])
+            if j['url']:
+                st.link_button('↗ View full posting and apply', j['url'])
+
+
 # ---------------------------------------------------------------- page
 E = load_engine()
 J = E['jobs']
 
 with st.sidebar:
     st.header('🔎 Your search')
+    source = st.radio('Job source', ['Research dataset (100K jobs, 2023–24)', "Today's jobs (live, beta)"],
+                      help='The research dataset is what we evaluated. Live jobs come from the Adzuna job search API.')
+    live_mode = source.startswith('Today')
     uploaded = st.file_uploader('Upload your resume', type=['pdf', 'docx', 'txt'])
     example = st.selectbox('…or try an example resume', ['(none)'] + list(E['samples']))
     extra = st.text_area('Add skills or a job title (optional)', placeholder='e.g. Python SQL data analyst', height=80)
     location = st.text_input('Location contains (optional)', placeholder='e.g. Boston, MA or Remote')
+    days = st.select_slider('Posted within (days)', [1, 3, 7], value=3) if live_mode else 3
     st.subheader('Eligibility filters')
     f_visa = st.checkbox('I need visa sponsorship (hide "no sponsorship" jobs)')
     f_clear = st.checkbox('Hide jobs needing security clearance or US citizenship')
     use_years = st.checkbox('Hide jobs asking for more experience than I have')
     my_years = st.slider('My years of experience', 0, 15, 1, disabled=not use_years)
-    f_repost = st.checkbox('Hide jobs reposted 3+ times')
+    f_repost = st.checkbox('Hide jobs reposted 3+ times', disabled=live_mode)
     st.subheader('Results')
     count = st.slider('Number of jobs', 5, 30, 10)
-    method = st.selectbox('Ranking method', ['ResumeMatch (hybrid + skills)', 'Hybrid (BM25 + dense)',
-                                             'BM25 (keywords)', 'Dense (meaning)'])
+    method = st.selectbox('Ranking method (research dataset)', disabled=live_mode,
+                          options=['Hybrid (BM25 + dense)', 'ResumeMatch (hybrid + skills)', 'BM25 (keywords)', 'Dense (meaning)'],
+                          help='Hybrid ranked best in our test (nDCG@5 0.613 vs 0.515 for LinkedIn-style keyword search). '
+                               'Every option still shows matched and missing skills.')
     run = st.button('✨ Find matching jobs', type='primary', use_container_width=True)
 
-m1, m2, m3 = st.columns(3)
-m1.metric('Unique jobs searched', f'{len(J):,}')
-m2.metric('Postings checked', f"{int(J['repost_count'].fillna(1).sum()):,}")
-m3.metric('Reposts merged', f"{int(J['repost_count'].fillna(1).sum()) - len(J):,}")
-st.caption('📅 **Data:** 123,782 LinkedIn job postings from 2023–2024 (public Kaggle dataset, used for this course project). '
-           'These are past postings, so most are already closed: the original LinkedIn links will show "posted 2 years ago". '
-           'The same search would work on a live job feed.')
+if not live_mode:
+    m1, m2, m3 = st.columns(3)
+    m1.metric('Unique jobs searched', f'{len(J):,}')
+    m2.metric('Postings checked', f"{int(J['repost_count'].fillna(1).sum()):,}")
+    m3.metric('Reposts merged', f"{int(J['repost_count'].fillna(1).sum()) - len(J):,}")
+    st.caption('📅 **Data:** 123,782 LinkedIn job postings from 2023–2024 (public Kaggle dataset, used for this course project). '
+               'These are past postings, so most are already closed: the original LinkedIn links will show "posted 2 years ago". '
+               'The same search would work on a live job feed.')
+else:
+    st.caption("🟢 **Today's jobs (live, beta):** type a job title in the sidebar (for example: data analyst), then Find matching jobs.")
 
 text = extract_text(uploaded)
 if not text and example != '(none)':
@@ -224,6 +372,13 @@ if not st.session_state.get('searched'):
     st.stop()
 if not query:
     st.error('Please upload a resume, pick an example, or type some skills.')
+    st.stop()
+
+if live_mode:
+    my_skills = resume_skills(query)
+    st.markdown('**Skills found in your resume:** ' +
+                (''.join(f'<span class="chip">{s}</span>' for s in my_skills) or 'none detected'), unsafe_allow_html=True)
+    show_live(E, query, my_skills, extra, location, days, count, f_visa, f_clear, use_years, my_years)
     st.stop()
 
 with st.spinner('Searching 100K jobs…'):
