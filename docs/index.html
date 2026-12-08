@@ -79,6 +79,17 @@ td.them{color:var(--ink-2)}
 .diagram .ar{stroke:var(--ink-3);fill:none;stroke-width:1.5}
 .ex{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88rem;background:var(--bg-soft);border:1px solid var(--line);border-radius:10px;padding:12px 14px;color:var(--ink-2);margin-top:12px}
 .ex b{color:var(--ink)}
+.bars{display:grid;gap:8px;margin:14px 0 6px}
+.bar{display:grid;grid-template-columns:minmax(150px,240px) 1fr 52px;gap:10px;align-items:center;font-size:.92rem}
+.bar .track{height:18px;background:var(--bg-soft);border-radius:4px;overflow:hidden}
+.bar .fill{height:100%;background:var(--brand);border-radius:0 4px 4px 0}
+.bar.base .fill{background:var(--ink-3)}
+.bar .v{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600;text-align:right}
+.bar .n{color:var(--ink-2)}
+.small{font-size:.86rem;color:var(--ink-3)}
+td.nr,th.nr{text-align:right;font-variant-numeric:tabular-nums}
+tr.best td{font-weight:700;color:var(--ink)}
+@media (max-width:560px){.bar{grid-template-columns:1fr 46px}.bar .n{grid-column:1 / -1}}
 .pending{border:2px dashed var(--line);border-radius:14px;padding:22px;color:var(--ink-3);background:transparent}
 .pending b{color:var(--ink-2)}
 .miss{background:var(--warn-soft);border-left:4px solid var(--warn);border-radius:10px;padding:12px 16px;color:var(--ink-2);margin-top:16px}
@@ -101,6 +112,7 @@ ul.clean li{margin:4px 0}
     <a class="l" href="#data">Data</a>
     <a class="l" href="#results">Results</a>
     <a class="l" href="#demo">Demo</a>
+    <a class="l" href="#changes">Changes</a>
     <a class="l" href="#code">Code &amp; data</a>
     <a class="l" href="#team">Team</a>
   </div>
@@ -112,7 +124,7 @@ ul.clean li{margin:4px 0}
     <p class="sub">A smarter job search for students. Upload your resume and get the jobs you actually fit <em>and</em> are eligible for, with a reason for every match.</p>
     <div class="meta">CS547/DS547 Information Retrieval · Worcester Polytechnic Institute · Fall 2026<br>Charan Sabavath · Gayathri Reddy · Rudwick Reddy Baddam</div>
     <div class="btns">
-      <a class="btn p" href="#demo">Try the demo</a>
+      <a class="btn p" href="https://resumematch-wpi.streamlit.app">Try the live app</a>
       <a class="btn s" href="https://github.com/Charan12-prog/resumematch">Code on GitHub</a>
       <a class="btn s" href="#results">See results</a>
     </div>
@@ -127,12 +139,14 @@ ul.clean li{margin:4px 0}
       <div class="card"><span class="tag done">Answered</span><h3>How much of a job site is duplicate postings?</h3><p><b>About 1 in 4.</b> 26.1% of 123,782 LinkedIn postings are copies of another posting. Grouping them by company, title and text similarity finds real reposts with 98% precision.</p></div>
       <div class="card"><span class="tag done">Answered</span><h3>Can eligibility rules be read automatically from job text?</h3><p><b>Yes, and it changes the results a lot.</b> For an IT resume, the "needs sponsorship" and "no clearance" filters removed 59 of the top 60 jobs, which a student would otherwise read one by one. Each flag shows the sentence it came from.</p></div>
       <div class="card"><span class="tag done">Answered</span><h3>Can a whole resume be used as a search query?</h3><p><b>Yes, if it is split into pieces.</b> One embedding for a whole resume gave vague, generic matches. Searching with ~200-word pieces and keeping each job's best score, then merging with BM25, gave focused results.</p></div>
-      <div class="card"><span class="tag wip">Being measured</span><h3>Does it beat a LinkedIn-style keyword search?</h3><p>We are measuring nDCG@10 and Precision@10 on 30 hand-labeled resumes. Results will be added here.</p></div>
+      <div class="card"><span class="tag done">Answered</span><h3>Does it beat a LinkedIn-style keyword search?</h3><p><b>Yes, by 19% on ranking quality.</b> On 9 hand-labeled test resumes, nDCG@5 rose from 0.515 (keywords on job titles) to 0.613 (hybrid search), and good-fit jobs in the top 5 rose from 24% to 36%. The biggest gains came when a resume's title does not match job titles; keywords still win when it does.</p></div>
     </div>
     <h3 style="margin-top:28px">Lessons learned</h3>
     <ul class="clean">
       <li>Simple rules need careful checking. Our first repost rule merged different jobs that share a description template; looking at the largest groups by hand exposed the problem.</li>
       <li>Real data is messy. 98% of postings have no structured skills field, and lost line breaks glue words together, so skills and rules must work on raw text.</li>
+      <li>Test your own ideas, and keep the result even when it is "no". Our skill boost in the ranking did not help (w = 0 ranked best), so the app ranks with hybrid search and uses skills to explain each match instead.</li>
+      <li>Measure on fresh data after fixing. Our eligibility rules went from 78% to 88% precision, measured on postings we had not used to design the fixes.</li>
       <li>Dataset labels can't be trusted for evaluation. Some resumes are in the wrong category, so we label relevance by hand.</li>
     </ul>
   </div>
@@ -208,7 +222,7 @@ ul.clean li{margin:4px 0}
       <div class="step"><div><h3>Clean and index</h3><p>Remove HTML and empty postings, combine title, skills and description into one text per job, and build a BM25 index (k1 = 1.2, b = 0.75) over 98,304 words.</p></div></div>
       <div class="step"><div><h3>Dense search</h3><p>Each job is embedded with <code>BAAI/bge-small-en-v1.5</code> (512 tokens) and stored in a FAISS index. A resume is split into ~200-word pieces; each piece searches separately, and each job keeps its best score (max-sim). This worked better than averaging the pieces, which gave vague, generic results.</p></div></div>
       <div class="step"><div><h3>Hybrid merge</h3><p>BM25 and dense top-100 lists are merged with Reciprocal Rank Fusion (c = 60).</p></div></div>
-      <div class="step"><div><h3>Skill-aware re-ranking (our method)</h3><p>A dictionary of 262 skills with aliases finds skills in resumes and jobs. Final score = hybrid score (scaled 0–1) + w × matched skills ÷ (job skills + 2), with w = 0.3. The +2 stops a job listing just one skill from looking like a perfect match. Words that are also everyday words (Excel, React, Spark, Oracle) only count when written like a product name.</p></div></div>
+      <div class="step"><div><h3>Skill-aware re-ranking (our method)</h3><p>A dictionary of 262 skills with aliases finds skills in resumes and jobs. Final score = hybrid score (scaled 0–1) + w × matched skills ÷ (job skills + 2), tested with w = 0, 0.1, 0.3 and 0.5. The +2 stops a job listing just one skill from looking like a perfect match. Words that are also everyday words (Excel, React, Spark, Oracle) only count when written like a product name, ambiguous ones are checked in context (EMR counts as medical records only in healthcare postings), and implied skills are added (Tableau → data visualization). In our test w = 0 ranked best, so the app ranks with plain hybrid search and shows the skill match as the explanation.</p></div></div>
       <div class="step"><div><h3>Eligibility detection</h3><p>Regular-expression rules with negation handling find "will not sponsor", "no H-1B", "active Secret clearance", "US citizens only", "ITAR", and "3 (three)+ years of experience". Each flag keeps a short snippet around the match as evidence.</p></div></div>
       <div class="step"><div><h3>Repost detection</h3><p>Each description becomes a set of 5-word shingles, summarised by a 128-number MinHash signature. Locality-sensitive hashing (32 bands × 4 rows) finds candidate pairs, and postings are grouped when they have the same company, the same title and ≥ 70% similar text.</p></div></div>
     </div>
@@ -254,14 +268,65 @@ ul.clean li{margin:4px 0}
     </div>
     <div class="miss"><b>What went wrong and how we fixed it.</b> Our first version only needed half the title words to match, and it merged different jobs that share a description template, such as Dollar Tree "Operations Assistant Manager" and "Merchandise Assistant Manager". Requiring the same title fixed this and raised unique jobs from 93,336 to 99,936. The one remaining error: two hospital cleaning jobs with the same title but different duties.</div>
 
-    <h3 style="margin-top:36px">🛂 Eligibility filters <span class="tag wip">Accuracy test in progress</span></h3>
-    <div class="grid g2" style="margin-top:12px">
-      <div class="card"><div class="num">59 of 60</div><div class="numlbl">top jobs for an IT resume were hidden by the international-student filters (needs sponsorship, no clearance). Without them, a student would read all 60.</div></div>
-      <div class="pending"><b>Coming soon:</b> precision of each detector (sponsorship, clearance / citizenship, years) on hand-labeled job postings.</div>
+    <h3 style="margin-top:36px">🛂 Eligibility filters <span class="tag done">Done</span></h3>
+    <p class="small" style="margin:6px 0 12px">Precision = of the jobs we flagged, how many were flagged correctly. 40 random flagged postings, hand-checked, before and after fixing the rules. Version 2 was measured on 40 <b>new</b> postings that were not used to design the fixes.</p>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Flag</th><th class="nr">Version 1</th><th class="nr">Version 2 (fresh sample)</th></tr></thead>
+        <tbody>
+          <tr><td>No visa sponsorship</td><td class="nr">14/15 = 93%</td><td class="nr">15/15 = 100%</td></tr>
+          <tr><td>Security clearance / US citizenship</td><td class="nr">9/15 = 60%</td><td class="nr">11/15 = 73%</td></tr>
+          <tr><td>Years of experience</td><td class="nr">8/10 = 80%</td><td class="nr">9/10 = 90%</td></tr>
+          <tr class="best"><td>All flags</td><td class="nr">31/40 = 78%</td><td class="nr">35/40 = 88%</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="miss"><b>What we fixed.</b> Version 1 flagged postings that said "Clearance Required: <b>None</b>", "We do <b>not</b> require security clearance", a "fingerprint clearance card", a form field "Visa Sponsorship Available: <b>Yes</b>", and "1+ year preferred but <b>not required</b>". After the fixes, 145 fewer jobs are wrongly flagged for clearance and 1,006 fewer for years of experience. <b>Still hard:</b> "preferred" vs "required" clearance, ITAR mentioned as a topic, and an airport security badge.</div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card"><div class="num">59 of 60</div><div class="numlbl">top jobs for an IT test resume were removed by the international-student filters (needs sponsorship, no clearance). Without them, a student would read all 60.</div></div>
+      <div class="card"><div class="num">34 of 60</div><div class="numlbl">top jobs removed for a data-analyst resume with sponsorship + no clearance + 1 year of experience.</div></div>
     </div>
 
-    <h3 style="margin-top:36px">🔎 Search quality <span class="tag wip">In progress</span></h3>
-    <div class="pending" style="margin-top:12px"><b>Coming soon:</b> nDCG@10 and Precision@10 on 30 hand-labeled test resumes (labels 0 / 1 / 2), comparing a LinkedIn-style keyword search on job titles, BM25, dense search, hybrid, and hybrid + skill re-ranking (w = 0, 0.1, 0.3, 0.5).</div>
+    <h3 style="margin-top:36px">🔎 Search quality <span class="tag done">Done</span></h3>
+    <p class="small" style="margin:6px 0 4px">9 test resumes from 9 fields. For each, the top 5 jobs from every method were pooled and shuffled (so the labeler could not see which method found a job) and labeled 2 = good fit, 1 = same field but different level or related, 0 = not relevant (168 jobs). Grey = the LinkedIn-style baseline: the resume's title typed as keywords, searched against job titles.</p>
+    <div class="bars" role="img" aria-label="nDCG at 5 by method: keyword 0.515, BM25 0.453, dense 0.599, hybrid 0.613, hybrid plus skills 0.593">
+      <div class="bar base" title="Keyword on job titles (LinkedIn-style): nDCG@5 = 0.515"><span class="n">Keyword on job titles (LinkedIn-style)</span><span class="track"><span class="fill" style="width:73.6%;display:block"></span></span><span class="v">0.515</span></div>
+      <div class="bar" title="BM25 on the full resume: nDCG@5 = 0.453"><span class="n">BM25 on the full resume</span><span class="track"><span class="fill" style="width:64.7%;display:block"></span></span><span class="v">0.453</span></div>
+      <div class="bar" title="Dense (meaning): nDCG@5 = 0.599"><span class="n">Dense (meaning)</span><span class="track"><span class="fill" style="width:85.6%;display:block"></span></span><span class="v">0.599</span></div>
+      <div class="bar" title="Hybrid (BM25 + dense): nDCG@5 = 0.613"><span class="n">Hybrid (BM25 + dense)</span><span class="track"><span class="fill" style="width:87.6%;display:block"></span></span><span class="v">0.613</span></div>
+      <div class="bar" title="Hybrid + skill boost (w = 0.3): nDCG@5 = 0.593"><span class="n">Hybrid + skill boost (w = 0.3)</span><span class="track"><span class="fill" style="width:84.7%;display:block"></span></span><span class="v">0.593</span></div>
+    </div>
+    <p class="small">nDCG@5 (0 to 1, higher = better ranking of the top 5)</p>
+    <div class="tbl" style="margin-top:12px">
+      <table>
+        <thead><tr><th>Method</th><th class="nr">Good fit in top 5</th><th class="nr">Good or partly in top 5</th><th class="nr">nDCG@5</th></tr></thead>
+        <tbody>
+          <tr><td>Keyword on job titles (LinkedIn-style)</td><td class="nr">24%</td><td class="nr">82%</td><td class="nr">0.515</td></tr>
+          <tr><td>BM25 on the full resume</td><td class="nr">22%</td><td class="nr">71%</td><td class="nr">0.453</td></tr>
+          <tr><td>Dense (meaning)</td><td class="nr">31%</td><td class="nr">87%</td><td class="nr">0.599</td></tr>
+          <tr class="best"><td>Hybrid (BM25 + dense), used in the app</td><td class="nr">36%</td><td class="nr">78%</td><td class="nr">0.613</td></tr>
+          <tr><td>Hybrid + skill boost (w = 0.3)</td><td class="nr">31%</td><td class="nr">82%</td><td class="nr">0.593</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card"><h3>Where meaning-based search wins</h3><p>When the resume's title does not match job titles: a healthcare executive (nDCG 0.00 with keywords → 0.87), a product/exhibit designer (0.14 → 0.76), a new accounting graduate looking at finance (0.47 → 0.84), an information-assurance IT resume (0.47 → 0.73).</p></div>
+      <div class="card"><h3>Where keywords still win</h3><p>When the resume's title is exactly a job title: accountant (1.00 vs 0.76), HR administrator (0.82 vs 0.39), engineering technician (0.60 vs 0.00). A simple title search is hard to beat for these, and we report it.</p></div>
+    </div>
+    <h3 style="margin-top:24px">Skill weight test</h3>
+    <p class="small" style="margin:6px 0 10px">Our ranking idea adds w × (matched skills ÷ (job skills + 2)) to the hybrid score. Same labels; jobs outside the labeled pool count as not relevant.</p>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>w</th><th class="nr">nDCG@5</th><th class="nr">Good fit in top 5</th></tr></thead>
+        <tbody>
+          <tr class="best"><td>0 (plain hybrid)</td><td class="nr">0.613</td><td class="nr">36%</td></tr>
+          <tr><td>0.1</td><td class="nr">0.602</td><td class="nr">33%</td></tr>
+          <tr><td>0.3</td><td class="nr">0.593</td><td class="nr">31%</td></tr>
+          <tr><td>0.5</td><td class="nr">0.598</td><td class="nr">31%</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="miss"><b>Honest result:</b> the skill boost did not improve ranking on this test (the differences are small for 9 resumes). The app therefore ranks with hybrid search and uses skills where they clearly help: explaining each match and the skill-gap advisor. Because w was chosen on the same 9 resumes, a new test set would be needed to confirm it.</div>
 
     <h3 style="margin-top:36px">👥 User study <span class="tag wip">In progress</span></h3>
     <div class="pending" style="margin-top:12px"><b>Coming soon:</b> students find jobs they would apply to with keyword search and with ResumeMatch; we compare relevant and eligible jobs found, time taken, and feature ratings (1–5).</div>
@@ -271,8 +336,44 @@ ul.clean li{margin:4px 0}
 <section id="demo">
   <div class="wrap">
     <h2>Demo</h2>
-    <p class="lead">Upload a resume, turn on the filters, and see ranked jobs with explanations, eligibility proof and repost warnings.</p>
-    <div class="pending"><b>Live app link and screenshots coming soon.</b> We will also demo the tool live at the final workshop on December 10.</div>
+    <p class="lead">Try it yourself: upload a resume (PDF, DOCX or TXT) or pick an example, turn on the filters you need, and click <b>Find matching jobs</b>.</p>
+    <div class="btns" style="margin-top:0"><a class="btn p" style="background:var(--brand);color:#fff" href="https://resumematch-wpi.streamlit.app">Open ResumeMatch</a></div>
+    <div class="grid g2" style="margin-top:20px">
+      <div class="card"><h3>📚 Research dataset (default)</h3><p>Searches the 99,936 unique jobs from the 2023–2024 LinkedIn dataset that all our results above were measured on. The postings are from 2023–24, so the original links are usually closed. Each job shows a match %, skills you have and are missing, eligibility flags with the sentence as proof, and a "posted N×" warning. A second tab gives the skill-gap advisor.</p></div>
+      <div class="card"><h3>🟢 Today's jobs (live, beta)</h3><p>The same matching engine on US postings from the last 1–7 days, through the Adzuna job search API. Type a job title (for example "data analyst"). Adzuna shares only a short part of each description, so skills and flags are checked on that short text, and these results are not part of our measured accuracy. The free API plan allows only a few live searches.</p></div>
+    </div>
+    <p class="small" style="margin-top:12px">The first visit after a quiet period can take about a minute while the free server wakes up and loads 100K jobs. Your resume is only read to run the search and is not stored by our code.</p>
+  </div>
+</section>
+
+<section id="changes">
+  <div class="wrap">
+    <h2>What changed from the proposal</h2>
+    <p class="lead">We kept all five functions and changed some methods when testing showed a better or more practical choice.</p>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Proposal</th><th>What we did</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr><td>Embeddings with nomic-embed-text-v1.5</td><td>bge-small-en-v1.5, resume split into ~200-word pieces (max-sim)</td><td>Smaller and faster, fits the free app server; splitting handles long resumes</td></tr>
+          <tr><td>Skills from ESCO + spaCy PhraseMatcher</td><td>Our own dictionary of 262 skills with aliases, case rules and context checks</td><td>Easier to control; we could fix wrong matches like "Excel" or "EMR" directly</td></tr>
+          <tr><td>MinHash grouping at ~90% similarity</td><td>Same company + same title + ≥ 70% similar text</td><td>Tested on the largest groups: text alone merged different jobs that share a template</td></tr>
+          <tr><td>30 test resumes, top 10</td><td>9 resumes (one mislabeled resume removed), top 5, 168 labeled jobs</td><td>Time; labeling is the slowest step</td></tr>
+          <tr><td>200 postings for eligibility, precision and recall</td><td>80 flagged postings (two rounds of 40), precision only</td><td>Time; recall needs labeling many unflagged postings</td></tr>
+          <tr><td>100 duplicate + 100 non-duplicate pairs</td><td>50 detected pairs, precision only</td><td>Time</td></tr>
+          <tr><td>Skill boost in the final ranking</td><td>Tested w = 0 to 0.5; the app ranks with hybrid (w = 0)</td><td>The boost did not improve ranking in our test</td></tr>
+          <tr><td>(not in proposal)</td><td>Today's jobs (live, beta) via the Adzuna API</td><td>Shows the same engine works on current postings</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3 style="margin-top:28px">Limitations</h3>
+    <ul class="clean">
+      <li>The research dataset is a 2023–2024 snapshot, so postings are not live.</li>
+      <li>Small tests: 9 resumes, 80 flagged postings, 50 repost pairs; one person labeled, so we could not measure agreement between labelers or run significance tests.</li>
+      <li>Recall was not measured for the eligibility or repost detectors.</li>
+      <li>Skill matching is word-based: "sales data" counts as the skill "sales".</li>
+      <li>Eligibility flags are automatic text detection, not legal advice; "not flagged" does not mean eligible.</li>
+      <li>Live jobs come with short descriptions, so their skills and flags are less complete.</li>
+    </ul>
   </div>
 </section>
 
@@ -317,6 +418,7 @@ ul.clean li{margin:4px 0}
   <div class="wrap">
     <h2>Links</h2>
     <ul class="clean">
+      <li><a href="https://resumematch-wpi.streamlit.app">Live app: resumematch-wpi.streamlit.app</a></li>
       <li><a href="https://github.com/Charan12-prog/resumematch">Code repository</a></li>
       <li>Proposal (PDF) · Proposal slides · Final slides <span style="color:var(--ink-3)">(add links)</span></li>
     </ul>
