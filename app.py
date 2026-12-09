@@ -260,6 +260,9 @@ def rank_live(E, query, my_skills, raw):
     return df.sort_values('score', ascending=False).reset_index(drop=True)
 
 
+MIN_LIVE_SKILLS = 3   # below this, a match % from a short snippet is misleading, so we don't show one
+
+
 def show_live(E, query, my_skills, what, where, days, count, f_visa, f_clear, use_years, my_years):
     if not all(adzuna_keys()) and not os.environ.get('RESUMEMATCH_FAKE_LIVE'):
         st.warning('Live jobs need a free Adzuna API key. Add ADZUNA_APP_ID and ADZUNA_APP_KEY in the app settings (Secrets).')
@@ -269,7 +272,8 @@ def show_live(E, query, my_skills, what, where, days, count, f_visa, f_clear, us
         return
     try:
         with st.spinner(f'Getting jobs posted in the last {days} day(s) and matching them to your resume…'):
-            raw = fetch_live(what.strip(), where.strip(), days)
+            what_clean = ' '.join(re.sub(r'[^A-Za-z0-9+#. ]', ' ', what).split())
+            raw = fetch_live(what_clean, where.strip(), days)
             df = rank_live(E, query, my_skills, raw)
     except Exception as e:
         st.error(f'Could not reach the live job source right now ({type(e).__name__}). Try again, or switch back to the research dataset.')
@@ -279,7 +283,9 @@ def show_live(E, query, my_skills, what, where, days, count, f_visa, f_clear, us
                'on that short text and can miss things. Open the posting to read the full requirements. '
                'Not part of our measured accuracy results. Jobs by [Adzuna](https://www.adzuna.com).')
     if df.empty:
-        st.info('No live postings found for that title and location. Try a broader title or another location.')
+        st.info('No live postings found. Live search needs every word of your title in the job, so use a short title '
+                '(for example "marketing intern" instead of "Marketing & Brand Development Intern"), '
+                'leave the location empty, or choose 7 days.')
         return
     keep = np.ones(len(df), bool)
     if f_visa:
@@ -304,15 +310,22 @@ def show_live(E, query, my_skills, what, where, days, count, f_visa, f_clear, us
             if j['min_years'] == j['min_years'] and j['min_years'] is not None:
                 b.append(('b-warn', f"🕒 {int(j['min_years'])}+ years"))
             if j['copies'] > 1: b.append(('b-info', f"🔁 Posted {j['copies']}x"))
-            if j['salary'] and j['salary'] == j['salary']:
-                b.append(('b-info', f"💲 ${j['salary'] / 1000:,.0f}K+{' (estimated)' if j['salary_pred'] else ''}"))
+            if j['salary'] and j['salary'] == j['salary'] and not j['salary_pred']:   # skip Adzuna's own salary guesses
+                b.append(('b-info', f"💲 ${j['salary'] / 1000:,.0f}K+"))
             if b:
                 st.markdown(''.join(f'<span class="badge {c}">{t}</span>' for c, t in b), unsafe_allow_html=True)
-            if j['skills']:
-                st.progress(pct / 100, text=f'Skill match: {pct}% ({len(matched)} of {len(j["skills"])} skills in the short description)')
-            c1, c2 = st.columns(2)
-            c1.markdown('**✅ You have:** ' + (', '.join(matched) or '—'))
-            c2.markdown('**➕ You are missing:** ' + (', '.join(missing[:8]) or '—'))
+            n_sk = len(j['skills'])
+            if n_sk >= MIN_LIVE_SKILLS:
+                st.progress(pct / 100, text=f'Skill match: {pct}% ({len(matched)} of {n_sk} skills in the short description)')
+            elif n_sk:
+                st.caption(f'Only {n_sk} skill{"s" if n_sk > 1 else ""} named in Adzuna\'s short description: too few '
+                           'for a reliable match %. Open the full posting to see all requirements.')
+            else:
+                st.caption('No skills named in Adzuna\'s short description. Open the full posting to see the requirements.')
+            if n_sk:
+                c1, c2 = st.columns(2)
+                c1.markdown('**✅ You have:** ' + (', '.join(matched) or '—'))
+                c2.markdown('**➕ You are missing:** ' + (', '.join(missing[:8]) or '—'))
             with st.expander('📄 Short description (from Adzuna)'):
                 st.write(j['desc'])
             if j['url']:
@@ -332,7 +345,7 @@ with st.sidebar:
     example = st.selectbox('…or try an example resume', ['(none)'] + list(E['samples']))
     extra = st.text_area('Add skills or a job title (optional)', placeholder='e.g. Python SQL data analyst', height=80)
     location = st.text_input('Location contains (optional)', placeholder='e.g. Boston, MA or Remote')
-    days = st.select_slider('Posted within (days)', [1, 3, 7], value=3) if live_mode else 3
+    days = st.select_slider('Posted within (days)', [1, 3, 7], value=7) if live_mode else 3
     st.subheader('Eligibility filters')
     f_visa = st.checkbox('I need visa sponsorship (hide "no sponsorship" jobs)')
     f_clear = st.checkbox('Hide jobs needing security clearance or US citizenship')
