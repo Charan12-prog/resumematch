@@ -101,7 +101,7 @@ folder to `sys.path`, then run the same code.
 | Eligibility flags, v2 (after fixing negation and "Clearance: None" rules, fresh sample) | 88% precision (35/40): sponsorship 100%, clearance 73%, years 90% |
 | Search quality, 9 test resumes, nDCG@5 | keyword on titles 0.515 · BM25 0.453 · dense 0.599 · **hybrid 0.613** · hybrid + skills 0.593 |
 | Search quality, good-fit P@5 | keyword on titles 0.244 · BM25 0.222 · dense 0.311 · **hybrid 0.356** · hybrid + skills 0.311 |
-| Small user study, 3 students | Apply-worthy jobs in top 10, keyword vs ResumeMatch: 10 vs 7, 7 vs 7, 0 vs not done (no own resume); overall rating 4/5 from all three |
+| Small user study, 2 students | Apply-worthy jobs in top 10, keyword vs ResumeMatch: 10 vs 7 and 7 vs 7; overall rating 4/5 from both |
 
 
 Hybrid search is 19% better than a keyword title search on nDCG@5. Labels and per-resume scores are in
